@@ -6,6 +6,7 @@ import '../../../theme/theme.dart';
 import '../../../utils/async_value.dart';
 import '../../../widgets/song/artist_tile.dart';
 import '../view_model/artists_view_model.dart';
+import '../../artist_details/artist_details_screen.dart';
 
 class ArtistsContent extends StatelessWidget {
   const ArtistsContent({super.key});
@@ -36,7 +37,16 @@ class ArtistsContent extends StatelessWidget {
           onRefresh: mv.refresh,
           child: ListView.builder(
             itemCount: artists.length,
-            itemBuilder: (context, index) => ArtistTile(artist: artists[index]),
+            itemBuilder: (context, index) => ArtistTile(
+              artist: artists[index],
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ArtistDetailsScreen(artist: artists[index]),
+                  ),
+                );
+              },
+            ),
           ),
         );
     }
