@@ -12,8 +12,17 @@ class SongRepositoryFirebase extends SongRepository {
     '/songs.json',
   );
 
+  List<Song>? _cachedSongs;
+
   @override
-  Future<List<Song>> fetchSongs() async {
+  Future<List<Song>> fetchSongs({bool forceFetch = false}) async {
+    if (forceFetch) {
+      _cachedSongs = null;
+    }
+    if (!forceFetch && _cachedSongs != null) {
+      return _cachedSongs!;
+    }
+
     final http.Response response = await http.get(songsUri);
 
     if (response.statusCode == 200) {
@@ -24,6 +33,8 @@ class SongRepositoryFirebase extends SongRepository {
       for (final entry in songJson.entries) {
         result.add(SongDto.fromJson(entry.key, entry.value));
       }
+
+      _cachedSongs = result;
       return result;
     } else {
       // 2- Throw expcetion if any issue
@@ -33,6 +44,14 @@ class SongRepositoryFirebase extends SongRepository {
 
   @override
   Future<Song?> fetchSongById(String id) async {
+    final cached = _cachedSongs;
+    if (cached != null) {
+      final index = cached.indexWhere((s) => s.id == id);
+      if (index >= 0) {
+        return cached[index];
+      }
+    }
+
     final Uri songUri = Uri.https(
       'week-8-practice-265f7-default-rtdb.asia-southeast1.firebasedatabase.app',
       '/songs/$id.json',
@@ -42,7 +61,18 @@ class SongRepositoryFirebase extends SongRepository {
 
     if (response.statusCode == 200) {
       Map<String, dynamic> songJson = json.decode(response.body);
-      return SongDto.fromJson(id, songJson);
+      final song = SongDto.fromJson(id, songJson);
+
+      // keep cache in sync
+      final cachedSongs = _cachedSongs;
+      if (cachedSongs != null) {
+        final index = cachedSongs.indexWhere((s) => s.id == id);
+        if (index >= 0) {
+          cachedSongs[index] = song;
+        }
+      }
+
+      return song;
     } else {
       throw Exception('Failed to load song');
     }
@@ -60,15 +90,17 @@ class SongRepositoryFirebase extends SongRepository {
       final http.Response getResponse = await http.get(likesUri);
       
       if (getResponse.statusCode == 200) {
-        int currentLikes = int.parse(getResponse.body);
+        final body = getResponse.body.trim();
+        final int currentLikes = (body == 'null' || body.isEmpty) ? 0 : int.parse(body);
         
         // 2- Increment likes
         int newLikes = currentLikes + 1;
         
-        // 3- Send PUT request to update the likes in Firebase (use PUT for Firebase REST API)
+        // 3- Send PUT request to update the likes in Firebase (primitive JSON number)
         final http.Response putResponse = await http.put(
           likesUri,
-          body: newLikes.toString(),
+          headers: {'Content-Type': 'application/json'},
+          body: json.encode(newLikes),
         );
         
         if (putResponse.statusCode == 200) {

@@ -12,8 +12,17 @@ class ArtistRepositoryFirebase implements ArtistRepository {
     '/artists.json',
   );
 
+  List<Artist>? _cachedArtists;
+
   @override
-  Future<List<Artist>> fetchArtists() async {
+  Future<List<Artist>> fetchArtists({bool forceFetch = false}) async {
+    if (forceFetch) {
+      _cachedArtists = null;
+    }
+    if (!forceFetch && _cachedArtists != null) {
+      return _cachedArtists!;
+    }
+
     final http.Response response = await http.get(artistsUri);
 
     if (response.statusCode == 200) {
@@ -24,6 +33,8 @@ class ArtistRepositoryFirebase implements ArtistRepository {
       for (final entry in artistJson.entries) {
         result.add(ArtistDto.fromJson(entry.key, entry.value));
       }
+
+      _cachedArtists = result;
       return result;
     } else {
       // 2- Throw expcetion if any issue
@@ -33,6 +44,14 @@ class ArtistRepositoryFirebase implements ArtistRepository {
 
   @override
   Future<Artist?> fetchArtistById(String id) async {
+    final cached = _cachedArtists;
+    if (cached != null) {
+      final index = cached.indexWhere((a) => a.id == id);
+      if (index >= 0) {
+        return cached[index];
+      }
+    }
+
     final Uri artistUri = Uri.https(
       'week-8-practice-265f7-default-rtdb.asia-southeast1.firebasedatabase.app',
       '/artists/$id.json',
@@ -42,7 +61,17 @@ class ArtistRepositoryFirebase implements ArtistRepository {
 
     if (response.statusCode == 200) {
       Map<String, dynamic> artistJson = json.decode(response.body);
-      return ArtistDto.fromJson(id, artistJson);
+      final artist = ArtistDto.fromJson(id, artistJson);
+
+      final cachedArtists = _cachedArtists;
+      if (cachedArtists != null) {
+        final index = cachedArtists.indexWhere((a) => a.id == id);
+        if (index >= 0) {
+          cachedArtists[index] = artist;
+        }
+      }
+
+      return artist;
     } else {
       throw Exception('Failed to load artist');
     }
